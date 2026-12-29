@@ -53,9 +53,9 @@ func TestSendRecvMsg_Fds(t *testing.T) {
 	defer tmpfile.Close()
 
 	msg := []byte("fdtest")
-	go func() {
-		a.SendMsg(msg, Msg{Fds: []int{int(tmpfile.Fd())}})
-	}()
+	if err := a.SendMsg(msg, Msg{Fds: []int{int(tmpfile.Fd())}}); err != nil {
+		t.Fatal(err)
+	}
 
 	buf := make([]byte, 64)
 	n, m, err := b.RecvMsg(buf)
