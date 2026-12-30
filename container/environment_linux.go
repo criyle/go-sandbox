@@ -75,6 +75,11 @@ type Builder struct {
 	// Seccomp is sent during configuration and installed by the container init
 	// after filesystem initialization. Children inherit the filter.
 	Seccomp seccomp.Filter
+
+	// WorkloadSeccomp is an optional additional filter installed in each
+	// child before exec, after terminal and namespace setup. Seccomp must
+	// permit filter installation. A failed installation aborts the exec.
+	WorkloadSeccomp seccomp.Filter
 }
 
 // SymbolicLink defines symlinks to be created after mount
@@ -126,6 +131,9 @@ type sendCmd struct {
 
 // Build creates new environment with underlying container
 func (b *Builder) Build() (Environment, error) {
+	if len(b.Seccomp) > unix.BPF_MAXINSNS || len(b.WorkloadSeccomp) > unix.BPF_MAXINSNS {
+		return nil, errors.New("container: seccomp filter exceeds BPF_MAXINSNS")
+	}
 	// Resolve the host-side container root before starting the init process.
 	// This prevents a failed MkdirTemp/Getwd path from leaking a process that
 	// has already been started by startContainer.
@@ -190,19 +198,20 @@ func (b *Builder) Build() (Environment, error) {
 
 	// set configuration and check if container creation successful
 	if err = c.conf(&containerConfig{
-		WorkDir:       workDir,
-		HostName:      hostName,
-		DomainName:    domainName,
-		ContainerRoot: root,
-		Mounts:        mounts,
-		SymbolicLinks: links,
-		MaskPaths:     maskPaths,
-		InitCommand:   b.InitCommand,
-		Cred:          b.CredGenerator != nil,
-		ContainerUID:  b.ContainerUID,
-		ContainerGID:  b.ContainerGID,
-		UnshareCgroup: b.UnshareCgroupBeforeExec,
-		Seccomp:       b.Seccomp,
+		WorkDir:         workDir,
+		HostName:        hostName,
+		DomainName:      domainName,
+		ContainerRoot:   root,
+		Mounts:          mounts,
+		SymbolicLinks:   links,
+		MaskPaths:       maskPaths,
+		InitCommand:     b.InitCommand,
+		Cred:            b.CredGenerator != nil,
+		ContainerUID:    b.ContainerUID,
+		ContainerGID:    b.ContainerGID,
+		UnshareCgroup:   b.UnshareCgroupBeforeExec,
+		Seccomp:         b.Seccomp,
+		WorkloadSeccomp: b.WorkloadSeccomp,
 	}); err != nil {
 		c.Destroy()
 		return nil, err

@@ -57,6 +57,7 @@ func (c *containerServer) handleExecve(cmd *execCmd, msg unixsocket.Msg) error {
 		cmd.Argv[0] = exePath
 	}
 
+	synced := false
 	syncPid := func(pid int) error {
 		msg := unixsocket.Msg{
 			Cred: &syscall.Ucred{
@@ -75,6 +76,7 @@ func (c *containerServer) handleExecve(cmd *execCmd, msg unixsocket.Msg) error {
 		if cmd.Cmd == cmdKill {
 			return fmt.Errorf("sync func: received kill")
 		}
+		synced = true
 		return nil
 	}
 	var syncFunc func(pid int) error
@@ -101,10 +103,8 @@ func (c *containerServer) handleExecve(cmd *execCmd, msg unixsocket.Msg) error {
 		SyncFunc:   syncFunc,
 		Credential: cred,
 		CTTY:       cmd.CTTY,
-		// The container init installs c.Seccomp during initialization. The
-		// child inherits it, so installing another filter here is unnecessary
-		// and would repeat kernel validation for every workload.
-		Seccomp:  nil,
+		// The child already inherits c.Seccomp from init.
+		Seccomp:  c.WorkloadSeccomp.SockFprog(),
 		CgroupFd: cgroupFd,
 		// Give every exec its own IPC namespace so SysV IPC objects created by
 		// one command cannot outlive it or be observed by later commands that
@@ -120,7 +120,16 @@ func (c *containerServer) handleExecve(cmd *execCmd, msg unixsocket.Msg) error {
 		if len(cmd.Argv) > 0 {
 			s = cmd.Argv[0]
 		}
-		return c.sendErrorReply("start: %s: %v", s, err)
+		if err := c.sendErrorReply("start: %s: %v", s, err); err != nil {
+			return err
+		}
+		// After the PID handshake the host calls waitForDone, which
+		// sends cmdKill even when filter installation or exec fails.
+		if synced {
+			_, _, err := c.recvCmd()
+			return err
+		}
+		return nil
 	}
 	if cmd.SyncAfter {
 		if err := syncPid(1); err != nil {

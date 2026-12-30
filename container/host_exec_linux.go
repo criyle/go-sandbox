@@ -31,7 +31,7 @@ type ExecveParam struct {
 	// RLimits specifies POSIX Resource limit through setrlimit
 	RLimits []rlimit.RLimit
 
-	// Seccomp specifies seccomp filter
+	// Deprecated: ignored. Configure Builder.WorkloadSeccomp for all execs.
 	Seccomp seccomp.Filter
 
 	// CTTY specifies whether to set controlling TTY

@@ -3,19 +3,24 @@ package libseccomp
 import (
 	"fmt"
 
-	"github.com/elastic/go-seccomp-bpf/arch"
+	sc "github.com/criyle/go-seccomp"
 )
 
-var info, errInfo = arch.GetInfo("")
+var native, nativeErr = sc.Native()
 
-// ToSyscallName convert syscallno to syscall name
+// ToSyscallName resolves a native syscall number for the ptrace handler.
 func ToSyscallName(sysno uint) (string, error) {
-	if errInfo != nil {
-		return "", errInfo
+	if nativeErr != nil {
+		return "", nativeErr
 	}
-	n, ok := info.SyscallNumbers[int(sysno)]
-	if !ok {
+	nr := uint32(sysno)
+	name, ok := native.Name(nr)
+	if uint(nr) != sysno || !ok {
 		return "", fmt.Errorf("syscall number does not exist: %d", sysno)
 	}
-	return n, nil
+	// Preserve the spelling used by existing arm64 handlers.
+	if native == sc.ARM64 && name == "newfstatat" {
+		return "fstatat", nil
+	}
+	return name, nil
 }

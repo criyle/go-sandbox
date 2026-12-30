@@ -5,7 +5,7 @@ import (
 	"syscall"
 
 	"github.com/criyle/go-sandbox/pkg/seccomp"
-	libseccomp "github.com/elastic/go-seccomp-bpf"
+	sc "github.com/criyle/go-seccomp"
 	"golang.org/x/net/bpf"
 )
 
@@ -15,32 +15,42 @@ type Builder struct {
 	Default      Action
 }
 
-var actTrace = libseccomp.ActionTrace
-
-// Build builds the filter
+// Build compiles the allow list before the trace list, preserving
+// first-match behavior when a name occurs in both.
 func (b *Builder) Build() (seccomp.Filter, error) {
 	if !isValidAction(b.Default) {
 		return nil, fmt.Errorf("invalid default seccomp action: %d", b.Default)
 	}
-
-	policy := libseccomp.Policy{
-		DefaultAction: ToSeccompAction(b.Default),
-		Syscalls: []libseccomp.SyscallGroup{
-			{
-				Action: libseccomp.ActionAllow,
-				Names:  b.Allow,
-			},
-			{
-				Action: actTrace,
-				Names:  b.Trace,
-			},
-		},
+	if nativeErr != nil {
+		return nil, nativeErr
 	}
-	program, err := policy.Assemble()
+	policy := sc.Policy{Default: ToSeccompAction(b.Default)}
+	for _, g := range []sc.Group{
+		{Action: sc.Allow(), Names: b.Allow},
+		{Action: sc.Trace(0), Names: b.Trace},
+	} {
+		if len(g.Names) == 0 {
+			continue
+		}
+		// The legacy builder rejected duplicate syscalls within each list.
+		seen := make(map[uint32]bool, len(g.Names))
+		for _, name := range g.Names {
+			nr, ok := native.Number(name)
+			if !ok {
+				return nil, fmt.Errorf("unknown %s syscall %q", native, name)
+			}
+			if seen[nr] {
+				return nil, fmt.Errorf("duplicate syscall %q", name)
+			}
+			seen[nr] = true
+		}
+		policy.Groups = append(policy.Groups, g)
+	}
+	filter, err := policy.CompileFor(native)
 	if err != nil {
 		return nil, err
 	}
-	return ExportBPF(program)
+	return seccomp.Filter(filter), nil
 }
 
 // ExportBPF convert libseccomp filter to kernel readable BPF content

@@ -78,7 +78,8 @@ type containerConfig struct {
 	Cred          bool
 	UnshareCgroup bool
 	// Seccomp is installed once by the container init after initialization.
-	Seccomp seccomp.Filter
+	Seccomp         seccomp.Filter
+	WorkloadSeccomp seccomp.Filter
 }
 
 // reply is the reply message send back to controller

@@ -17,12 +17,40 @@ Notice: Only works on Linux since ptrace, unshare, cgroup are available only on 
 - build: `go build ./cmd/runprog`
 - or install directly: `go install github.com/criyle/go-sandbox/cmd/runprog@latest`
 
+### Linux container filters
+
+Set `container.Builder.Seccomp` for the filter installed by container init
+and inherited by every child. Set `Builder.WorkloadSeccomp` to install an
+additional filter in each child after terminal and namespace setup and before
+exec. Both programs are sent once at container creation. Empty filters are
+skipped. The inherited policy must allow the child to install the second
+filter with `seccomp`. Installation errors abort the launch.
+
+When setting `Builder.ExecFile`, package the matching init binary with the
+host application. Both filters travel in the same configuration message.
+The legacy `ExecveParam.Seccomp` field remains ignored.
+
+### Seccomp tests
+
+The builder uses [go-seccomp](https://github.com/criyle/go-seccomp) to compile
+filters in pure Go. Run these tests with the module versions in `go.mod`.
+
+```sh
+GOWORK=off CGO_ENABLED=0 go test ./...
+GOWORK=off CGO_ENABLED=0 go test -tags integration -count=1 ./runner/ptrace
+```
+
+The integration tests trace their own child processes and require Linux
+to permit ptrace and seccomp. The existing `libseccomp.Builder` and
+`ExportBPF` signatures are unchanged. The separate `ToSeccompAction`
+helper now returns `github.com/criyle/go-seccomp.Action`.
+
 ## Technologies
 
-### libseccomp + ptrace (improved UOJ sandbox)
+### go-seccomp + ptrace (improved UOJ sandbox)
 
 1. Restricted computing resource by POSIX rlimit: Time & Memory (Stack) & Output
-2. Restricted syscall access (by libseccomp & ptrace)
+2. Restricted syscall access through go-seccomp and ptrace
 3. Restricted file access (read & write & access & exec). Evaluated by UOJ FileSet
 
 Improvements:
@@ -161,7 +189,7 @@ type Environment interface {
 ## Packages (/pkg)
 
 - seccomp: provides seccomp type definition
-  - libseccomp: provides utility function that wrappers libseccomp
+  - libseccomp: backward-compatible filter builder backed by pure Go go-seccomp
 - forkexec: fork-exec provides mount, unshare, ptrace, seccomp, capset before exec
 - memfd: read regular file and creates a sealed memfd for its contents
 - unixsocket: send / recv oob msg from a unix socket

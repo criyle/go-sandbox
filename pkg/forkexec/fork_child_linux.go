@@ -427,7 +427,8 @@ func forkAndExecInChild(r *Runner, argv0 *byte, argv, env []*byte, workdir, host
 		// need to do before seccomp as these might be traced
 
 		// Load seccomp filter
-		_, _, err1 = syscall.RawSyscall(unix.SYS_SECCOMP, SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_TSYNC, uintptr(unsafe.Pointer(r.Seccomp)))
+		r1, _, err1 = syscall.RawSyscall(unix.SYS_SECCOMP, SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_TSYNC, uintptr(unsafe.Pointer(r.Seccomp)))
+		err1 = seccompSyncErrno(r1, err1)
 		if err1 != 0 {
 			childExitError(pipe, LocSeccomp, err1)
 		}
@@ -468,7 +469,8 @@ func forkAndExecInChild(r *Runner, argv0 *byte, argv, env []*byte, workdir, host
 
 				if r.Seccomp != nil {
 					// Load seccomp filter
-					_, _, err1 = syscall.RawSyscall(unix.SYS_SECCOMP, SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_TSYNC, uintptr(unsafe.Pointer(r.Seccomp)))
+					r1, _, err1 = syscall.RawSyscall(unix.SYS_SECCOMP, SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_TSYNC, uintptr(unsafe.Pointer(r.Seccomp)))
+					err1 = seccompSyncErrno(r1, err1)
 					if err1 != 0 {
 						childExitError(pipe, LocSeccomp, err1)
 					}
@@ -550,4 +552,16 @@ func childExitErrorWithIndex(pipe int, loc ErrorLocation, idx int, err syscall.E
 	for {
 		syscall.RawSyscall(syscall.SYS_EXIT, uintptr(err), 0, 0)
 	}
+}
+
+// TSYNC can report a thread that failed synchronization without setting errno.
+// The child must never continue to exec after a partial setup.
+//
+//go:nosplit
+//go:norace
+func seccompSyncErrno(result uintptr, errno syscall.Errno) syscall.Errno {
+	if errno == 0 && result != 0 {
+		return syscall.EBUSY
+	}
+	return errno
 }

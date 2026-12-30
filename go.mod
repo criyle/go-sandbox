@@ -3,7 +3,7 @@ module github.com/criyle/go-sandbox
 go 1.26
 
 require (
-	github.com/elastic/go-seccomp-bpf v1.6.0
+	github.com/criyle/go-seccomp v0.1.0
 	golang.org/x/net v0.58.0
 	golang.org/x/sys v0.47.0
 )

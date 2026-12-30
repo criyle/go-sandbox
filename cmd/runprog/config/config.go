@@ -35,12 +35,10 @@ var (
 		"dup3",
 		"ioctl",
 		"fcntl",
-		"fadvise64",
 		"pread64",
 		"pwrite64",
 
 		// memory action
-		"mmap",
 		"mprotect",
 		"munmap",
 		"brk",
@@ -65,7 +63,6 @@ var (
 
 		// others
 		"gettimeofday",
-		"getrlimit",
 		"getrusage",
 		"times",
 		"clock_gettime",
@@ -93,16 +90,16 @@ var (
 	}
 
 	// process related syscall if allowProc enabled
-	defaultProcSyscalls = []string{"clone", "fork", "vfork", "nanosleep", "execve"}
+	defaultProcSyscalls = append([]string{"clone", "nanosleep", "execve"}, archForkSyscalls...)
 
 	// config for different type of program
 	// workpath and arg0 have additional read / stat permission
 	runptraceConfig = map[string]ProgramConfig{
 		"python2.7": {
 			Syscall: SyscallConfig{
-				ExtraAllow: []string{
-					"futex", "getdents", "getdents64", "prlimit64", "getpid", "sysinfo",
-				},
+				ExtraAllow: append([]string{
+					"futex", "getdents64", "prlimit64", "getpid", "sysinfo",
+				}, archGetdents...),
 				ExtraCount: map[string]int{
 					"set_tid_address": 1,
 					"set_robust_list": 1,
@@ -128,9 +125,9 @@ var (
 		},
 		"python3": {
 			Syscall: SyscallConfig{
-				ExtraAllow: []string{
-					"futex", "getdents", "getdents64", "prlimit64", "getpid", "sysinfo", "getrandom",
-				},
+				ExtraAllow: append([]string{
+					"futex", "getdents64", "prlimit64", "getpid", "sysinfo", "getrandom",
+				}, archGetdents...),
 				ExtraCount: map[string]int{
 					"set_tid_address": 1,
 					"set_robust_list": 1,
@@ -160,20 +157,20 @@ var (
 		},
 		"compiler": {
 			Syscall: SyscallConfig{
-				ExtraAllow: []string{
+				ExtraAllow: append([]string{
 					"gettid", "set_tid_address", "set_robust_list", "futex",
-					"getpid", "vfork", "fork", "clone", "execve", "wait4",
+					"getpid", "clone", "execve", "wait4",
 					"clock_gettime", "clock_getres",
-					"setrlimit", "pipe",
-					"getdents64", "getdents",
-					"umask", "rename", "chmod", "mkdir",
+					"setrlimit",
+					"getdents64",
+					"umask",
 					"chdir", "fchdir",
 					"ftruncate",
 					"sched_getaffinity", "sched_yield",
 					"uname", "sysinfo",
 					"prlimit64", "getrandom",
 					"fchmodat", "rseq",
-				},
+				}, archCompilerSyscalls...),
 				ExtraBan: []string{"socket", "connect", "geteuid", "getuid"},
 			},
 			FileAccess: FileAccessConfig{

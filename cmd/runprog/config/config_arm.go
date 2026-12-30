@@ -3,6 +3,10 @@ package config
 // This file includes configs for the run program settings
 
 var (
+	archForkSyscalls     = []string{"fork", "vfork"}
+	archGetdents         = []string{"getdents"}
+	archCompilerSyscalls = []string{"fork", "vfork", "getdents", "pipe", "rename", "chmod", "mkdir"}
+
 	archReadableFiles = []string{
 		"/lib/arm-linux-gnueabihf/",
 		"/usr/lib/arm-linux-gnueabihf/",
@@ -29,7 +33,6 @@ var (
 		"lstat",
 		"stat",
 		"access",
-		"fstatat",
 		"fstatat64",
 	}
 )

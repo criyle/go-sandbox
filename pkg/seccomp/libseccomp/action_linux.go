@@ -1,24 +1,22 @@
 package libseccomp
 
 import (
-	libseccomp "github.com/elastic/go-seccomp-bpf"
+	"syscall"
+
+	sc "github.com/criyle/go-seccomp"
 )
 
-// ToSeccompAction convert action to libseccomp compatible action
-func ToSeccompAction(a Action) libseccomp.Action {
-	var action libseccomp.Action
+// ToSeccompAction translates a builder action into a go-seccomp action.
+// The builder's plain errno action returns EPERM.
+func ToSeccompAction(a Action) sc.Action {
 	switch a.Action() {
 	case ActionAllow:
-		action = libseccomp.ActionAllow
+		return sc.Allow()
 	case ActionErrno:
-		action = libseccomp.ActionErrno
+		return sc.Errno(syscall.EPERM)
 	case ActionTrace:
-		action = libseccomp.ActionTrace
+		return sc.Trace(0)
 	default:
-		action = libseccomp.ActionKillProcess
+		return sc.KillProcess()
 	}
-	// the least 16 bit of ret value is SECCOMP_RET_DATA
-	// although it might not officially supported by go-seccomp-bpf
-	// action = action.WithReturnData(int(a.ReturnCode()))
-	return action
 }

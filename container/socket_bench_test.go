@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -206,9 +207,14 @@ func BenchmarkSocketOpenRoundTrip(b *testing.B) {
 						files = append(files, f)
 						fds = append(fds, int(f.Fd()))
 					}
-					_ = srv.SendMsg(reply{}, unixsocket.Msg{Fds: fds})
+					sendErr := srv.SendMsg(reply{}, unixsocket.Msg{Fds: fds})
 					for _, f := range files {
 						f.Close()
+					}
+					if sendErr != nil {
+						b.Errorf("send open reply: %v", sendErr)
+						client.Close()
+						return
 					}
 				}
 			}()
@@ -216,15 +222,21 @@ func BenchmarkSocketOpenRoundTrip(b *testing.B) {
 			b.ResetTimer()
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
-				if err := cli.SendMsg(cmd{Cmd: cmdOpen, OpenCmd: args}, unixsocket.Msg{}); err != nil {
-					b.Fatal(err)
+				// Match container.Open and stay below SCM_MAX_FD.
+				for batch := range slices.Chunk(args, maxOpenPerBatch) {
+					if err := cli.SendMsg(cmd{Cmd: cmdOpen, OpenCmd: batch}, unixsocket.Msg{}); err != nil {
+						b.Fatal(err)
+					}
+					var r reply
+					recvMsg, err := cli.RecvMsg(&r)
+					if err != nil {
+						b.Fatal(err)
+					}
+					closeFds(recvMsg.Fds)
+					if len(recvMsg.Fds) != len(batch) {
+						b.Fatalf("received %d descriptors, want %d", len(recvMsg.Fds), len(batch))
+					}
 				}
-				var r reply
-				recvMsg, err := cli.RecvMsg(&r)
-				if err != nil {
-					b.Fatal(err)
-				}
-				closeFds(recvMsg.Fds)
 			}
 			b.StopTimer()
 			server.Close()
