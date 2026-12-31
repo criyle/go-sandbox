@@ -17,6 +17,9 @@ func (c *containerServer) handleExecve(cmd *execCmd, msg unixsocket.Msg) error {
 		cgroupFd uintptr
 		cred     *syscall.Credential
 	)
+	// Keep cleanup for errors before Start. The closure observes the cleared
+	// slice after Start, so a reused descriptor cannot be closed twice.
+	defer func() { closeFds(msg.Fds) }()
 	if cmd == nil {
 		return c.sendErrorReply("handle: no parameter provided")
 	}
@@ -24,8 +27,6 @@ func (c *containerServer) handleExecve(cmd *execCmd, msg unixsocket.Msg) error {
 		files = intSliceToUintptr(msg.Fds)
 		// don't leak fds to child
 		closeOnExecFds(msg.Fds)
-		// release files after execve
-		defer closeFds(msg.Fds)
 	}
 
 	// if fexecve, then the first fd must be executable
@@ -115,6 +116,10 @@ func (c *containerServer) handleExecve(cmd *execCmd, msg unixsocket.Msg) error {
 	}
 	// starts the runner, error is handled same as wait4 to make communication equal
 	pid, err := r.Start()
+	// The child has its own descriptors. Keeping the server copies open
+	// while waiting for exit delays EOF and EPIPE on workload pipes.
+	closeFds(msg.Fds)
+	msg.Fds = nil
 	if err != nil {
 		s := "<nil>"
 		if len(cmd.Argv) > 0 {
